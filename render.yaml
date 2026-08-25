@@ -1,0 +1,81 @@
+# Blueprint do Render para publicar o backend (API) + banco Postgres de teste.
+# Uso: no dashboard do Render, "New" -> "Blueprint" -> aponte para este repositório.
+#
+# Observações importantes para este deploy de TESTE:
+# - O schema do Prisma é SQLite no repositório (para dev local sem instalar nada).
+#   No build deste serviço, trocamos o provider para "postgresql" e usamos
+#   "prisma db push" (em vez de "migrate deploy") para não depender do
+#   histórico de migrações gerado para SQLite.
+# - STORAGE_DRIVER continua "local": fotos enviadas ficam no disco do
+#   container e são perdidas a cada novo deploy/reinício (plano free não tem
+#   disco persistente). Suficiente para teste, não para produção real.
+# - Depois do primeiro deploy, preencha BASE_URL, FRONTEND_URL,
+#   SEED_ADMIN_EMAIL e SEED_ADMIN_SENHA nas variáveis de ambiente do serviço
+#   no dashboard do Render (marcadas como "sync: false" abaixo).
+
+services:
+  - type: web
+    name: parachoque-backend
+    env: node
+    plan: free
+    rootDir: backend
+    buildCommand: >
+      npm install &&
+      sed -i 's/provider = "sqlite"/provider = "postgresql"/' prisma/schema.prisma &&
+      npx prisma generate &&
+      npm run build
+    startCommand: >
+      npx prisma db push --skip-generate --accept-data-loss &&
+      npm run prisma:seed &&
+      npm start
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        fromDatabase:
+          name: parachoque-db
+          property: connectionString
+      - key: JWT_ACCESS_SECRET
+        generateValue: true
+      - key: JWT_REFRESH_SECRET
+        generateValue: true
+      - key: JWT_ACCESS_EXPIRES_IN
+        value: 15m
+      - key: JWT_REFRESH_EXPIRES_IN
+        value: 7d
+      - key: APP_NAME
+        value: "Parachoque & Cia"
+      - key: SUPPORT_EMAIL
+        value: contato@parachoqueecia.com.br
+      - key: BASE_URL
+        sync: false
+      - key: FRONTEND_URL
+        sync: false
+      - key: SEED_ADMIN_NOME
+        value: Administrador
+      - key: SEED_ADMIN_EMAIL
+        sync: false
+      - key: SEED_ADMIN_SENHA
+        sync: false
+      - key: STORAGE_DRIVER
+        value: local
+      - key: UPLOAD_DIR
+        value: uploads
+      - key: MAX_UPLOAD_MB
+        value: "5"
+      - key: WHATSAPP_NUMERO
+        sync: false
+      - key: FACEBOOK_APP_ID
+        sync: false
+      - key: FACEBOOK_APP_SECRET
+        sync: false
+      - key: FACEBOOK_REDIRECT_URI
+        sync: false
+      - key: FACEBOOK_GRAPH_VERSION
+        value: v19.0
+
+databases:
+  - name: parachoque-db
+    plan: free
+    databaseName: parachoque
+    user: parachoque

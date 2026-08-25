@@ -1,0 +1,285 @@
+// Schema do banco de dados da Parachoque & Cia.
+// Dev: SQLite (zero instalação). Produção: trocar provider para "postgresql"
+// e apontar DATABASE_URL para a instância Postgres — o restante do schema
+// já é compatível (enums viram String, arrays viram tabelas de junção).
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// ---------- Usuários e permissões ----------
+
+model User {
+  id           String   @id @default(cuid())
+  nome         String
+  email        String   @unique
+  senhaHash    String
+  role         String   @default("FUNCIONARIO") // ADMIN | GERENTE | FUNCIONARIO
+  ativo        Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  refreshTokens   RefreshToken[]
+  orcamentoHistoricos OrcamentoHistorico[]
+  fotos           Foto[]
+  auditLogs       AuditLog[]
+  publicacoes     Publicacao[]
+  socialAccounts  SocialAccount[]
+}
+
+model RefreshToken {
+  id        String   @id @default(cuid())
+  tokenHash String   @unique
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime @default(now())
+}
+
+// ---------- Clientes e veículos ----------
+
+model Cliente {
+  id        String   @id @default(cuid())
+  nome      String
+  email     String?
+  telefone  String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  veiculos   Veiculo[]
+  orcamentos Orcamento[]
+}
+
+model Veiculo {
+  id        String   @id @default(cuid())
+  clienteId String
+  cliente   Cliente  @relation(fields: [clienteId], references: [id], onDelete: Cascade)
+  marca     String
+  modelo    String
+  ano       String?
+  placa     String
+  createdAt DateTime @default(now())
+
+  orcamentos Orcamento[]
+
+  @@index([placa])
+}
+
+// ---------- Catálogo de serviços ----------
+
+model TipoServico {
+  id          String  @id @default(cuid())
+  nome        String  @unique
+  slug        String  @unique
+  descricao   String?
+  ativo       Boolean @default(true)
+  ordem       Int     @default(0)
+
+  orcamentos OrcamentoServico[]
+}
+
+// ---------- Orçamentos ----------
+
+model Orcamento {
+  id               String   @id @default(cuid())
+  protocolo        String   @unique
+  clienteId        String
+  cliente          Cliente  @relation(fields: [clienteId], references: [id])
+  veiculoId        String
+  veiculo          Veiculo  @relation(fields: [veiculoId], references: [id])
+  descricaoDano    String
+  status           String   @default("PENDENTE")
+  // PENDENTE | EM_ANALISE | APROVADO | RECUSADO | EM_EXECUCAO | FINALIZADO
+  valorPecas       Float    @default(0)
+  valorMaoDeObra   Float    @default(0)
+  prazoEstimadoDias Int?
+  observacoesInternas String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  servicos   OrcamentoServico[]
+  itens      OrcamentoItem[]
+  anexos     OrcamentoAnexo[]
+  historico  OrcamentoHistorico[]
+  fotos      Foto[]
+
+  @@index([protocolo])
+}
+
+model OrcamentoServico {
+  id          String      @id @default(cuid())
+  orcamentoId String
+  orcamento   Orcamento   @relation(fields: [orcamentoId], references: [id], onDelete: Cascade)
+  tipoServicoId String
+  tipoServico TipoServico @relation(fields: [tipoServicoId], references: [id])
+}
+
+model OrcamentoItem {
+  id          String    @id @default(cuid())
+  orcamentoId String
+  orcamento   Orcamento @relation(fields: [orcamentoId], references: [id], onDelete: Cascade)
+  descricao   String
+  valor       Float
+  tipo        String    @default("PECA") // PECA | MAO_DE_OBRA
+}
+
+model OrcamentoAnexo {
+  id          String    @id @default(cuid())
+  orcamentoId String
+  orcamento   Orcamento @relation(fields: [orcamentoId], references: [id], onDelete: Cascade)
+  url         String
+  createdAt   DateTime  @default(now())
+}
+
+model OrcamentoHistorico {
+  id             String    @id @default(cuid())
+  orcamentoId    String
+  orcamento      Orcamento @relation(fields: [orcamentoId], references: [id], onDelete: Cascade)
+  statusAnterior String?
+  statusNovo     String
+  observacao     String?
+  userId         String?
+  user           User?     @relation(fields: [userId], references: [id])
+  createdAt      DateTime  @default(now())
+}
+
+// ---------- Fotos antes/depois ----------
+
+model Foto {
+  id          String     @id @default(cuid())
+  orcamentoId String
+  orcamento   Orcamento  @relation(fields: [orcamentoId], references: [id], onDelete: Cascade)
+  tipo        String     // ANTES | DEPOIS
+  url         String
+  urlThumb    String
+  path        String     @default("")
+  userId      String?
+  user        User?      @relation(fields: [userId], references: [id])
+  createdAt   DateTime   @default(now())
+
+  publicacaoFotos PublicacaoFoto[]
+
+  @@index([orcamentoId, tipo])
+}
+
+// ---------- Institucional ----------
+
+model Depoimento {
+  id         String   @id @default(cuid())
+  nomeCliente String
+  fotoUrl    String?
+  texto      String
+  nota       Int      @default(5)
+  aprovado   Boolean  @default(false)
+  createdAt  DateTime @default(now())
+}
+
+model ContatoMensagem {
+  id        String   @id @default(cuid())
+  nome      String
+  email     String
+  telefone  String?
+  mensagem  String
+  lida      Boolean  @default(false)
+  createdAt DateTime @default(now())
+}
+
+model ConfiguracaoEmpresa {
+  id                String  @id @default("default")
+  nome              String  @default("Parachoque & Cia")
+  telefone          String  @default("")
+  whatsapp          String  @default("")
+  email              String  @default("")
+  endereco          String  @default("")
+  horarioFuncionamento String @default("")
+  facebookUrl       String  @default("")
+  instagramUrl      String  @default("")
+  updatedAt         DateTime @updatedAt
+}
+
+// ---------- Redes sociais ----------
+
+model SocialAccount {
+  id            String    @id @default(cuid())
+  plataforma    String    // FACEBOOK | INSTAGRAM
+  nomeConta     String
+  contaExternaId String   // pageId (Facebook) ou igUserId (Instagram)
+  accessToken   String    // token de longa duração, criptografado em repouso
+  expiresAt     DateTime?
+  conectadoPorId String?
+  conectadoPor  User?     @relation(fields: [conectadoPorId], references: [id])
+  ativo         Boolean   @default(true)
+  createdAt     DateTime  @default(now())
+
+  publicacaoPlataformas PublicacaoPlataforma[]
+
+  @@unique([plataforma, contaExternaId])
+}
+
+model Publicacao {
+  id            String    @id @default(cuid())
+  legenda       String
+  hashtags      String    @default("")
+  localizacao   String    @default("")
+  agendadoPara  DateTime?
+  status        String    @default("RASCUNHO")
+  // RASCUNHO | AGENDADO | PUBLICANDO | PUBLICADO | ERRO
+  criadoPorId   String?
+  criadoPor     User?     @relation(fields: [criadoPorId], references: [id])
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  fotos      PublicacaoFoto[]
+  plataformas PublicacaoPlataforma[]
+  logs       PublicacaoLog[]
+}
+
+model PublicacaoFoto {
+  id           String     @id @default(cuid())
+  publicacaoId String
+  publicacao   Publicacao @relation(fields: [publicacaoId], references: [id], onDelete: Cascade)
+  fotoId       String
+  foto         Foto       @relation(fields: [fotoId], references: [id])
+  ordem        Int        @default(0)
+}
+
+model PublicacaoPlataforma {
+  id              String        @id @default(cuid())
+  publicacaoId    String
+  publicacao      Publicacao    @relation(fields: [publicacaoId], references: [id], onDelete: Cascade)
+  socialAccountId String
+  socialAccount   SocialAccount @relation(fields: [socialAccountId], references: [id])
+  publicadoEm     DateTime?
+  externalPostId  String?
+
+  @@unique([publicacaoId, socialAccountId])
+}
+
+model PublicacaoLog {
+  id            String     @id @default(cuid())
+  publicacaoId  String
+  publicacao    Publicacao @relation(fields: [publicacaoId], references: [id], onDelete: Cascade)
+  plataforma    String
+  sucesso       Boolean
+  mensagem      String
+  createdAt     DateTime   @default(now())
+}
+
+// ---------- Auditoria ----------
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id])
+  acao      String
+  entidade  String
+  entidadeId String?
+  detalhes  String?
+  createdAt DateTime @default(now())
+}

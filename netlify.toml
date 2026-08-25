@@ -1,0 +1,16 @@
+# Configuração de deploy do frontend (Next.js) no Netlify.
+# No dashboard do Netlify: "Add new site" -> "Import an existing project"
+# -> selecione este repositório. O "base" abaixo já aponta para a pasta
+# certa, então não precisa reconfigurar nada no assistente do Netlify.
+#
+# Depois do primeiro deploy, defina a variável de ambiente
+# NEXT_PUBLIC_API_URL com a URL pública do backend (ex: a URL gerada pelo
+# Render) em Site settings -> Environment variables, e refaça o deploy.
+
+[build]
+  base = "frontend"
+  command = "npm run build"
+  publish = ".next"
+
+[[plugins]]
+  package = "@netlify/plugin-nextjs"
