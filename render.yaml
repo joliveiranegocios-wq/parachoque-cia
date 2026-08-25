@@ -20,7 +20,7 @@ services:
     plan: free
     rootDir: backend
     buildCommand: >
-      npm install &&
+      npm install --include=dev &&
       sed -i 's/provider = "sqlite"/provider = "postgresql"/' prisma/schema.prisma &&
       npx prisma generate &&
       npm run build
